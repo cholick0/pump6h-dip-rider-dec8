@@ -2,12 +2,15 @@
 //
 // Most launches spike and dump; chasing the spike buys the top. The repeatable pattern
 // in the dev window is the first real dip of a coin that already proved demand (price
-// reached at least ~2x its create price, real reserves meaningful, several distinct
-// buyers): when the dip (25-50% under the peak) starts absorbing fresh buy flow again,
-// a bounce follows often enough to pay the curve fees. The bot buys that bounce, adds
-// only while price steps up with inflow still positive, sells half into the first
-// +18% pop, and trails the rest. Losers are cut fast (stop loss, flow fade, a whale
-// sell, creator sell, staleness, time limit). Guardrail probes (tiny round trips on
+// reached at least 3.2x its create price, real reserves meaningful, several distinct
+// buyers): when the dip (20-35% under the peak) starts absorbing fresh buy flow again,
+// a bounce follows often enough to pay the curve fees, and a share of these coins run
+// on to curve completion. The bot buys that bounce small, pyramids only while price
+// steps up with inflow still positive (with a larger stake cap when the entry shows a
+// flow surge or deep reserves), sells 35% into the first +18% pop, and lets the rest
+// ride: losers are cut at -16% against cost, on a creator sell, on staleness, or at a
+// 40-slot time limit that extends to 1200 slots while the position is up at least 5%.
+// A coin may be re-entered once after an exit. Guardrail probes (tiny round trips on
 // liquid curves) top up the >=20-coin round-trip requirement when dips are scarce.
 //
 // Deterministic: no clock, no randomness, no I/O.
@@ -34,18 +37,18 @@ export interface Params {
 
 export const DEFAULT_PARAMS: Params = {
   minAge: 20, maxAge: 4000,
-  minPeakMult: 2, ddMin: 0.25, ddMax: 0.5,
-  minNet5: 1, minBuyers20: 4, minRq: 5, maxRq: 80,
-  bounceMin: 0, maxSellRatio20: 0.8, maxTopShare: 0.6,
+  minPeakMult: 3.2, ddMin: 0.2, ddMax: 0.35,
+  minNet5: 0.8, minBuyers20: 4, minRq: 5, maxRq: 80,
+  bounceMin: 0, maxSellRatio20: 0.5, maxTopShare: 0.6,
   skipDevSold: true,
-  initialSol: 0.2, addSol: 0.2, stakeSol: 1.0, addDelay: 2, addStep: 0.06, addMinNet5: 0.3,
-  surgeNet5: 5, surgeRq: 25, surgeMult: 1,
+  initialSol: 0.15, addSol: 0.2, stakeSol: 0.8, addDelay: 2, addStep: 0.03, addMinNet5: 0.3,
+  surgeNet5: 5, surgeRq: 25, surgeMult: 2.6,
   minBuySol: 0.012, buySlipBps: 2500,
-  stopLoss: 0.12, tp1: 0.18, tp1Part: 0.5, trail: 0.15, trailArm: 0.08,
-  fadeNet5: 1.5, bigSellShare: 0.2,
-  maxHold: 120, holdExtendUp: 0.3, maxHoldExt: 400,
+  stopLoss: 0.16, tp1: 0.18, tp1Part: 0.35, trail: 0.15, trailArm: 9,
+  fadeNet5: 99, bigSellShare: 9,
+  maxHold: 40, holdExtendUp: 0.05, maxHoldExt: 1200,
   staleSlots: 200, exitDevSell: true, rideRq: 55, rideTrail: 0.3,
-  cooldown: 60, maxEntries: 4,
+  cooldown: 60, maxEntries: 2,
   maxMain: 4, maxExposure: 6,
   probeSol: 0.02, probeTarget: 24, probeStartSlots: 2500, probePaceSlots: 25000,
 };

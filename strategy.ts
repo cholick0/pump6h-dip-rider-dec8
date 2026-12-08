@@ -10,7 +10,10 @@
 // flow surge or deep reserves), sells 35% into the first +18% pop, and lets the rest
 // ride: losers are cut at -16% against cost, on a creator sell, on staleness, or at a
 // 40-slot time limit that extends to 1200 slots while the position is up at least 5%.
-// A coin may be re-entered once after an exit. Guardrail probes (tiny round trips on
+// A coin may be re-entered once after an exit, unless that exit was a stop loss: a
+// stopped-out coin trips a per-coin loss circuit breaker and is never funded again,
+// so the single re-entry is spent only on coins whose first exit was not a loss cut.
+// Guardrail probes (tiny round trips on
 // liquid curves) top up the >=20-coin round-trip requirement when dips are scarce.
 //
 // Deterministic: no clock, no randomness, no I/O.
@@ -61,6 +64,10 @@ interface Coin {
   create: number; creator: string; p0: number; ticks: Tick[];
   buyers: Map<string, number>; buySol: number;
   devSold: boolean; entries: number; lastExit: number; lastTrade: number; peak: number;
+  // Set when a position in this coin exits through the stop loss. A stopped-out
+  // coin has already falsified the bounce thesis once; the circuit breaker in
+  // the entry filter refuses to fund a second attempt on it.
+  stoppedOut: boolean;
 }
 interface Pos {
   opened: number; invested: number; peak: number; stakeCap: number;
@@ -79,7 +86,7 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
   const coin = (mint: Pubkey): Coin => {
     let c = coins.get(mint);
     if (!c) {
-      c = { create: -1, creator: '', p0: 0, ticks: [], buyers: new Map(), buySol: 0, devSold: false, entries: 0, lastExit: -1e9, lastTrade: -1, peak: 0 };
+      c = { create: -1, creator: '', p0: 0, ticks: [], buyers: new Map(), buySol: 0, devSold: false, entries: 0, lastExit: -1e9, lastTrade: -1, peak: 0, stoppedOut: false };
       coins.set(mint, c);
     }
     return c;
@@ -178,7 +185,7 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
         const c = coin(mint);
         const st = stats(c, slot);
         let exit = false;
-        if (value <= cost * (1 - p.stopLoss)) exit = true;
+        if (value <= cost * (1 - p.stopLoss)) { exit = true; c.stoppedOut = true; }
         else if (h.tpDone && h.peak >= cost * (1 + p.trailArm) && value <= h.peak * (1 - (rq >= p.rideRq ? p.rideTrail : p.trail))) exit = true;
         else if (!h.tpDone && h.peak >= cost * (1 + p.trailArm) && value <= h.peak * (1 - p.trail)) exit = true;
         if (!exit && st.net5 < -p.fadeNet5) exit = true;
@@ -227,6 +234,10 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
         const curve = state.curves.get(mint);
         if (!curve || curve.complete || c.create < 0 || c.p0 <= 0) continue;
         if (c.entries >= p.maxEntries || slot - c.lastExit < p.cooldown) continue;
+        // Loss circuit breaker: never re-enter a coin whose previous position
+        // was stopped out. The one allowed re-entry is reserved for coins
+        // whose first exit was a take-profit, time, or staleness exit.
+        if (c.stoppedOut) continue;
         if (p.skipDevSold && c.devSold) continue;
         const age = slot - c.create;
         if (age < p.minAge || age > p.maxAge) continue;

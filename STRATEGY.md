@@ -29,10 +29,19 @@
    coin.
 3. Robustness checks: eight sub-windows of the dev data (mimicking the 6h final
    draw), several failed-transaction draws, and a 2x-fee sensitivity run.
+4. Risk hardening after the first submission round: a per-coin loss circuit
+   breaker (a coin whose position exits through the -16% stop is never
+   re-entered; the single re-entry is reserved for coins whose first exit was
+   not a loss cut), and a profit-protection stop (after the +18% partial, the
+   remainder exits if it falls back to 98% of its remaining cost instead of
+   riding down to the full stop). On the dev window the breaker lifted net
+   PnL from +3.993 to +4.040 SOL, and the profit-protection stop then brought
+   it to +3.987 SOL while cutting max drawdown from 12.5% to 6.7%.
 
 ## Local results
 
 See the final numbers recorded after `makefun grade-local` in the build notes:
 dev net PnL, stress median/p10, sub-window profile, and the hold-cash baseline (0)
 comparison. The strategy's profit is concentrated in a small number of runner coins
-by design; the loss side is kept small (dev max drawdown ~13%).
+by design; the loss side is kept small (dev max drawdown ~7% after the
+profit-protection stop).

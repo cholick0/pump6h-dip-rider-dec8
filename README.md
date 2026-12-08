@@ -24,7 +24,11 @@ top. This bot instead buys the first real dip of a coin that already proved dema
 - **Exits**: sell 35% at +18%, cut the position at -16% against cost, exit on a
   creator sell or after 200 stale slots, and time-exit after 40 slots unless the
   position is up at least 5%, in which case it rides up to 1200 slots toward curve
-  completion. A coin may be re-entered once after an exit.
+  completion. After the partial take-profit, the remainder exits near breakeven if
+  it falls back to 98% of its remaining cost, so a proven winner cannot round-trip
+  into a loss. A coin may be re-entered once after an exit, unless that exit was a
+  stop loss: a stopped-out coin trips a per-coin loss circuit breaker and is never
+  funded again.
 - **Guardrails**: at most 4 main positions plus tiny 0.02 SOL probe round trips on
   liquid curves, paced so the run completes round trips on at least 20 coins; total
   exposure capped at 6 SOL of the 10 SOL paper capital.

@@ -10,6 +10,9 @@
 // flow surge or deep reserves), sells 35% into the first +18% pop, and lets the rest
 // ride: losers are cut at -16% against cost, on a creator sell, on staleness, or at a
 // 40-slot time limit that extends to 1200 slots while the position is up at least 5%.
+// After the partial take-profit, the remainder instead exits near breakeven if it
+// falls back to 98% of its remaining cost, so a proven winner cannot round-trip
+// into a loss.
 // A coin may be re-entered once after an exit, unless that exit was a stop loss: a
 // stopped-out coin trips a per-coin loss circuit breaker and is never funded again,
 // so the single re-entry is spent only on coins whose first exit was not a loss cut.
@@ -29,7 +32,7 @@ export interface Params {
   initialSol: number; addSol: number; stakeSol: number; addDelay: number; addStep: number; addMinNet5: number;
   surgeNet5: number; surgeRq: number; surgeMult: number;
   minBuySol: number; buySlipBps: number;
-  stopLoss: number; tp1: number; tp1Part: number; trail: number; trailArm: number;
+  stopLoss: number; tp1: number; tp1Part: number; tpStop: number; trail: number; trailArm: number;
   fadeNet5: number; bigSellShare: number;
   maxHold: number; holdExtendUp: number; maxHoldExt: number;
   staleSlots: number; exitDevSell: boolean; rideRq: number; rideTrail: number;
@@ -47,7 +50,7 @@ export const DEFAULT_PARAMS: Params = {
   initialSol: 0.15, addSol: 0.2, stakeSol: 0.8, addDelay: 2, addStep: 0.03, addMinNet5: 0.3,
   surgeNet5: 5, surgeRq: 25, surgeMult: 2.6,
   minBuySol: 0.012, buySlipBps: 2500,
-  stopLoss: 0.16, tp1: 0.18, tp1Part: 0.35, trail: 0.15, trailArm: 9,
+  stopLoss: 0.16, tp1: 0.18, tp1Part: 0.35, tpStop: 0.98, trail: 0.15, trailArm: 9,
   fadeNet5: 99, bigSellShare: 9,
   maxHold: 40, holdExtendUp: 0.05, maxHoldExt: 1200,
   staleSlots: 200, exitDevSell: true, rideRq: 55, rideTrail: 0.3,
@@ -186,6 +189,12 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
         const st = stats(c, slot);
         let exit = false;
         if (value <= cost * (1 - p.stopLoss)) { exit = true; c.stoppedOut = true; }
+        // Profit protection: once the +18% partial has been taken, the
+        // remainder rides with a near-breakeven stop instead of the full
+        // -16% stop, so a proven winner cannot round-trip into a loss.
+        // This exit does not trip the loss circuit breaker; the coin may
+        // still be re-entered once.
+        else if (h.tpDone && value <= cost * p.tpStop) exit = true;
         else if (h.tpDone && h.peak >= cost * (1 + p.trailArm) && value <= h.peak * (1 - (rq >= p.rideRq ? p.rideTrail : p.trail))) exit = true;
         else if (!h.tpDone && h.peak >= cost * (1 + p.trailArm) && value <= h.peak * (1 - p.trail)) exit = true;
         if (!exit && st.net5 < -p.fadeNet5) exit = true;
